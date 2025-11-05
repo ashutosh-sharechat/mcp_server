@@ -1,0 +1,136 @@
+---
+description: This doc defines caching behavior and classes for handling GAM and fallback ads
+alwaysApply: false
+---
+
+# Cursor Rule: Caching
+
+## Overview
+
+- **LoadGamAdRequestModel**  
+  - class is present in <https://github.com/ShareChat/android-common> repo
+  - Contains all details required to make a GAM ad request.  
+  - Used for **event tracking** and **logging** purposes.  
+
+- **GamAdCacheManager**  
+  - class is present in <https://github.com/ShareChat/android-common> repo
+  - Holds **cache (priority queue)** for each ad type.  
+  - Provides **highest CPM ad** from GAM cache based on ad type.  
+  - Ads are saved as `GamAdCacheModel`, which contains either:  
+    - `CachedBannerAd` → wraps `BannerAd`  
+    - `CachedNativeAd` → wraps `GamNativeAd`  
+    - `GamNativeAd` contains `LoadGamAdRequestModel`  
+
+---
+
+## Legacy vs New Caching
+
+- **Legacy (Placement-based Caches)**  
+  - Separate caches for:  
+    - Replay  
+    - Share  
+    - Download  
+    - VideoFeed  
+    - NonVideoFeed  
+    - CPCV
+    - ALT_CPCV
+  - Ads retrieved only from the respective placement cache.  
+
+- **New (Common Caching)**  
+  - Considers multiple placements' cache as **single common cache**.  
+  - Takes the **maximum CPM ad** from *any placement*.  
+  - Common Caching Placements supported:  
+    - UGCReplayPlate  
+    - ShareBannerAd  
+    - DownloadBannerAd  
+    - VideoFeed  
+    - NonVideoFeed  
+    - OtherOutstream
+  - CPCV, ALT_CPCV are not part of common cache
+
+- **Gating differences (control vs variant)**
+  - Early discard gate (non‑CPCV normal GAM)
+    - Code: AdRepositoryImpl.makeGamNormalRequest
+    - Logic: If isAdAvailableForSameCpm(VideoFeed, currentGamCpm) && slotEligibility.enabled → discard request.
+    - Control (v2CachingEnabled=false): checks only VideoFeed queue.
+    - Variant (v2CachingEnabled=true): VideoFeed maps to Outstream; check hits unified Outstream → more discards.
+
+  - Load-time cache gate (non‑CPCV)
+    - Code: GamAdLoadManagerImpl.loadGamAd
+    - Logic: If cacheSize == max && isAdAvailable(cachingPlacement, floor) → skip new request.
+    - Control: per-placement queue.
+    - Variant: cachingPlacement maps to Outstream → unified availability → more skips.
+
+- **Notes**
+  - Mediation v3 is disabled in this experiment; v2CacheRefill is off.
+  - Floors for non‑CPCV come from max(common outstream, CPCV, backend, current SAN); the above gates create request volume deltas even when floors are equalized.
+  - To align behaviors, in control use common-cache availability checks for non‑CPCV (e.g., isAdAvailableInCommonCache) and consider a “same‑CPM in common cache” early discard.
+
+---
+
+## GamAdCacheManager Variants
+
+- GamAdCacheManager classes are present in <https://github.com/ShareChat/android-common> repo
+- **GamAdCacheManagerV1**  
+  - Different caches for each placement.  
+  - Placements: UGCReplayPlate, ShareBannerAd, DownloadBannerAd, VideoFeed, NonVideoFeed, OtherOutstream, VideoFeedCPCV, VideoFeedAltCPCV.  
+  - Used **initial flags** `commonOutstreamCache` and `commonOutstreamCacheV2` for common caching.
+
+- **GamAdCacheManagerV2**  
+  - **Single cache** (called **Outstream Cache**) for all placements except CPCV and ALT_CPCV.  
+  - Placements included: UGCReplayPlate, ShareBannerAd, DownloadBannerAd, VideoFeed, NonVideoFeed, OtherOutstream.  
+  - Purpose: Experimented impact of single vs multiple caches.
+
+---
+
+## Configurations
+
+- **GamAdCacheConfigDto**  
+  - This class is present in <https://github.com/ShareChat/android-common> repo
+  - `shareInCommonCache` → Determines if share ads are part of common caching.  
+  - `v2CacheRefill` → Refill consumed ads so cache remains stocked.  
+  - `v2CachingEnabled` → Enables **GamAdCacheManagerV2** across the app.  
+  - `commonOutstreamCache` and `commonOutstreamCacheV2` → Development flags used only inside **GamAdCacheManagerV1**.  
+
+---
+
+## External Network Handling
+
+- **ExternalNetworkAdCacheHelperImpl**  
+  - - This class is present in <https://github.com/ShareChat/android-common> repo
+  - Provides GAM ad.  
+  - Falls back to **AdMob ad** if GAM ad not available.  
+
+- **GamDfmEntryProvider**  
+  - This class is present in <https://github.com/ShareChat/android-common> repo
+  - Access point for GAM-related classes, e.g., `ExternalNetworkAdCacheHelperImpl`.  
+
+- **GamDfmEntryModule**  
+  - This class is present in <https://github.com/ShareChat/android-common> repo
+  - Provides **Hilt binding** for `GamAdCacheManager` via `bindGamAdCacheManager`.  
+
+---
+
+## Project Structure
+
+- Shared dependency:  
+  - **android-common** module in:  
+    - <https://github.com/ShareChat/android-common> repo  
+  - Contains reusable code for:  
+    - `sharechat-android`  
+    - `moj-android`  
+    - Other related projects  
+
+---
+
+## Ad Request Flow
+
+- Ads are requested through **AdRepository**.  
+
+- Manager classes used to request and show ads from cache:  
+  - `PostShareAdManager`  
+  - `PostDownloadAdManager`  
+  - `ReplayPlateManagerImpl`  
+  - `GamSdkContainerHelper`  
+
+---

@@ -1,0 +1,99 @@
+---
+description: This doc defines how ad requests are made
+alwaysApply: false
+---
+# Ad Requests Flow
+
+## Overview
+
+- **PostAdRepositoryImpl** and **AdRepositoryImpl** are the main classes for requesting ads after getting feed API response.
+
+---
+
+## PostAdRepositoryImpl
+
+- `mixAdWithPosts`  
+  - Called after API responses to different feeds.  
+
+- `checkAndAppendPreRollContent`  
+  - Adds instream content after every ad slot if that ad slot is eligible.  
+  - Responsible for making GAM ad requests for each ad slot in the response.  
+
+- **PostModel**  
+  - Used for both regular image/video posts and ads.  
+  - A post is an ad if `adNetwork != null`.  
+
+- **AdSlot eligibility**  
+  - One AdSlot can show multiple ad formats:  
+    - **Outstream / Non-CPCV / Normal GAM** → Non-blocking GAM native/banner ad.  
+    - **CPCV** → GAM native/banner ad where user is blocked for X seconds.  
+    - If eligible for both Outstream + CPCV → 2 ad requests (one for each format).  
+
+- **CPM bumping logic**  
+  - Before making a GAM ad request, CPM is calculated as:  
+  
+    ```text
+    max(
+      max_backend_cache_cpm,
+      max_supported_gam_ad_formats_cache_cpm,
+      current_slot_cpm,
+      max_gam_ad_current_format_cache_cpm + incrementalCpm
+    )
+    ```
+
+  - `incrementalCpm` = 1 in production.  
+  
+  - Example: For CPCV ad format →  
+
+    ```text
+    max(
+      max_backend_cache_cpm,
+      max_supported_gam_ad_formats_cache_cpm,
+      current_slot_cpm,
+      max_cpcv_cache_cpm + 1
+    )
+    ```  
+
+- **GamSdkAdContainer**  
+  - Present inside each ad model (`PostModel`).  
+  - Ad is set into this container before showing.  
+
+---
+
+## AdRepositoryImpl
+
+- **loadSdkAd**  
+  - Used to make GAM requests for feed ads.  
+  - For every ad slot, can make normal GAM, CPCV, and alt_CPCV requests.  
+  - **alt CPCV** not actively used (built for FB ads where clicks were blocked on some coordinates).
+  - GAM requests finally go through **GamAdLoadManagerImpl.kt** class in <https://github.com/ShareChat/android-common> repo
+
+- **GamAdDfmEntryProvider**  
+  - Entry point for accessing GAM SDK code inside DFM.  
+
+- **loadGamAd**  
+  - Generally used to fetch **non-feed ads** (share, download, sticky banner).  
+  - `loadSdkAd` is used to fetch **feed ads**.  
+
+- **requestAndCacheAdForACachePlacement**  
+  - Used by replay plate manager to fetch replay ad.  
+
+- **refillConsumedGamAd**  
+  - Refills consumed ads.  
+
+- **getAdFromCommonCacheWithFallback**  
+  - Fetches non-feed ads and Trending Feed ads (if `GamAdCacheConfigDto.v2CacheRefill` enabled).  
+  - Responsible for fetching highest CPM ad from GAM cache and making a GAM request to refill.  
+
+- **getAdFromCommonCacheMediationV2**  
+  - Used to fetch Video Feed ads from cache.  
+  - If refill is enabled, this function also refills the ad.  
+
+- **Separate flows for feed vs non-feed ads**  
+  - Non-feed ads: Fallback to AdMob cache if GAM ad not available.  
+  - Video feed ads: No AdMob fallback required.  
+
+- **Tracking functions**  
+  - `trackGamAdLoadRequestEvent`  
+  - `trackGamAdLoadedInMemory`  
+  - Both used to track GAM ad request/response events.  

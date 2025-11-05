@@ -1,0 +1,63 @@
+---
+description: This doc is helpful for debugging/modifying mediaiton v2 related code
+alwaysApply: false
+---
+
+# Cursor Rule: Ads Mediation for Video Feed
+
+## App Context
+
+- **App**: Video Feed  
+  - Shows **one video / image / ad post** at a time.
+
+## Class: `AdsMediationResolver`
+
+### Purpose
+
+- Handles **client-side mediation** between different ad types.  
+- Terminology:
+  - `CPM` / `gamFloor` / `floor` / `gamCpm` → CPM of that ad type.  
+  - `IMA` / `Instream` / `PreRoll` → Instream ads.  
+  - `CPCV` / `ALT_CPCV` → Ads that block the user for *X seconds* before scrolling.  
+  - `Interstitial` → Fullscreen ads shown between video posts.  
+  - `Outstream` / `Normal Gam` / `Non CPCV` → Network ads that are *not blocking*.  
+  - `External network` / `AdMob` → Fallback ads if no other network ad available.  
+  - `SAN` / `Cached SAN` / `BE Ad` / `Backend Ad` / `Cached Backend Ad` → The **ad slot being mediated**.  
+  - `Episodic` → A video feed where all the videos are episodes of a particular TV series.  
+
+---
+
+### Mediation Rules
+
+1. **Instream Ads**
+   - Instream ads **cannot be shown over SAN ad**.  
+   - Instead, instream content appears *after every SAN ad*.  
+   - If instream ad is *not the winner* for the slot → remove instream content from posts list.  
+   - Shown **only if slot is marked as `imaEligible`** (multiple flags decide this).  
+   - Below an instream-eligible slot, we must have **instream content** → in this case, **hide SAN slot**.  
+
+2. **CPCV Ads**
+   - Block user from scrolling for **X seconds** before they can move to the next post.  
+
+3. **Outstream / Normal GAM / Non-CPCV Ads**
+   - All network ads that are **non-blocking**.  
+
+4. **AdMob Fallback**
+   - Before showing **SAN/Cached SAN ad** →  
+     - Check if **AdMob CPM > SAN CPM**.  
+     - If yes → show **AdMob ad** instead.  
+
+5. **Backend Ad Handling**
+   - If SAN ad is *not shown* → save SAN ad to **Backend Cache**.  
+
+6. **Caching**
+   - All network ads are stored in **Cache (Priority Queue)**.  
+   - Class: `GamAdCacheManager`.  
+
+7. **Mediation Strategy**
+   - Using **FairMediation**.  
+   - **Highest CPM ad** wins and is shown in the Ad Slot.  
+   - In case of a **tie**, priority from Backend decides the winner.  
+   - **Mediation v3** and others are **not actively used**.  
+
+---

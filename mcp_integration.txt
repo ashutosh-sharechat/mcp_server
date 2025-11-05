@@ -1,0 +1,30 @@
+mcp integration
+
+⚙️ Cursor
+ 
+In Cursor, open Command Palette (Cmd/Ctrl + Shift + P).
+
+Search for:
+“Manage MCP Servers” → “Add MCP Server”
+
+Choose “Local Command” type.
+
+Fill:
+	Name: docs_mcp
+	Command: python
+	Args: /Users/ashutoshgupta/Documents/mcp_server/mcp_cursor_server.py
+
+Cursor will auto-detect and list get_doc as an available tool.
+
+--------------------------------------------------------------------------
+
+⚙️ Claude
+
+Go to Claude → Settings → MCP Servers
+
+Add:
+	Name: docs_mcp
+	Command: python
+	Args: /Users/ashutoshgupta/Documents/mcp_server/mcp_claude_server.py
+
+Claude will show the same get_doc and list_docs tools.
